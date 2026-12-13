@@ -1,5 +1,5 @@
 import React, { useContext, useState } from "react";
-import axios from "axios";
+import API from "../axios";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import AppContext from "../Context/Context";
@@ -16,7 +16,6 @@ const AddProduct = () => {
     productAvailable: false,
   });
 
-  const baseUrl = import.meta.env.VITE_BASE_URL;
   const [image, setImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -88,17 +87,13 @@ const AddProduct = () => {
     setLoading(true);
     const formData = new FormData();
     formData.append("imageFile", image);
-    formData.append(
-      "product",
-      new Blob([JSON.stringify(product)], { type: "application/json" })
-    );
+    formData.append("product", JSON.stringify(product));
 
-    axios
-      .post(`${baseUrl}/api/product`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      })
-      .then((response) => {
+    API
+      .post("/api/product", formData)
+      .then(async () => {
         toast.success("Product added successfully");
+        await refreshData(true);
         setProduct({
           name: "",
           brand: "",
@@ -113,17 +108,12 @@ const AddProduct = () => {
         setImagePreview(null);
         setValidated(false);
         setErrors({});
-        refreshData(true);
         navigate("/");
       })
       .catch((error) => {
-        if (error.response && error.response.data) {
-          setErrors(error.response.data);
-        } else {
-          toast.error("Error adding product");
-        }
-        setLoading(false);
-      });
+        toast.error(error.response?.data?.message || "Error adding product");
+      })
+      .finally(() => setLoading(false));
   };
   return (
     <div className="container mt-5 pt-4">
@@ -252,7 +242,9 @@ const AddProduct = () => {
             <img
               src={imagePreview}
               alt="Preview"
-              style={{ maxWidth: "150px", marginTop: "10px" }}
+              width="150"
+              height="150"
+              style={{ maxWidth: "150px", height: "150px", objectFit: "contain", marginTop: "10px" }}
             />
           )}
         </div>

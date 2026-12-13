@@ -1,24 +1,31 @@
-import axios from 'axios';
+import API from "../axios";
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from "react-router-dom";
+import { getProductImageSource, handleProductImageError } from "./productImages";
 
-const Order = ({ customerEmail = null, title = "Order Management" }) => {
-  const baseUrl = import.meta.env.VITE_BASE_URL;
+const Order = ({ customerEmail = null, orderId = null, title = "Order Management" }) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedOrder, setExpandedOrder] = useState(null);
   const visibleOrders = useMemo(() => {
-    if (!customerEmail) return orders;
-    const normalizedEmail = customerEmail.trim().toLowerCase();
-    return orders.filter(
-      (order) => (order.email || "").trim().toLowerCase() === normalizedEmail
-    );
-  }, [orders, customerEmail]);
+    let filteredOrders = orders;
+    if (customerEmail) {
+      const normalizedEmail = customerEmail.trim().toLowerCase();
+      filteredOrders = filteredOrders.filter(
+        (order) => (order.email || "").trim().toLowerCase() === normalizedEmail
+      );
+    }
+    if (orderId) {
+      filteredOrders = filteredOrders.filter((order) => String(order.orderId) === String(orderId));
+    }
+    return filteredOrders;
+  }, [orders, customerEmail, orderId]);
 
   useEffect(() => {
     const fetchOrders = async () => {
       try {
-        const response = await axios.get(`${baseUrl}/api/orders`);
+        const response = await API.get(customerEmail ? "/api/orders/mine" : "/api/orders");
         setOrders(response.data);
         setLoading(false);
       } catch (error) {
@@ -29,7 +36,7 @@ const Order = ({ customerEmail = null, title = "Order Management" }) => {
     };
 
     fetchOrders();
-  }, [baseUrl]);
+  }, [customerEmail]);
 
   const toggleOrderDetails = (orderId) => {
     if (expandedOrder === orderId) {
@@ -38,6 +45,13 @@ const Order = ({ customerEmail = null, title = "Order Management" }) => {
       setExpandedOrder(orderId);
     }
   };
+
+  useEffect(() => {
+    const matchingOrder = visibleOrders.find((order) => String(order.orderId) === String(orderId));
+    if (orderId && matchingOrder) {
+      setExpandedOrder(matchingOrder.orderId);
+    }
+  }, [orderId, visibleOrders]);
 
   const getStatusClass = (status) => {
     switch (status) {
@@ -145,6 +159,9 @@ const Order = ({ customerEmail = null, title = "Order Management" }) => {
                           >
                             {expandedOrder === order.orderId ? 'Hide Details' : 'View Details'}
                           </button>
+                          {customerEmail && (
+                            <Link className="btn btn-sm btn-link" to={`/my-orders/${order.orderId}`}>Open order</Link>
+                          )}
                         </td>
                       </tr>
                       {expandedOrder === order.orderId && (
@@ -164,7 +181,20 @@ const Order = ({ customerEmail = null, title = "Order Management" }) => {
                                   <tbody>
                                     {order.items.map((item, index) => (
                                       <tr key={index}>
-                                        <td>{item.productName}</td>
+                                          <td>
+                                            <div className="d-flex align-items-center gap-2">
+                                              <img
+                                                src={getProductImageSource(item)}
+                                                alt={item.productName}
+                                                width="48"
+                                                height="48"
+                                                loading="lazy"
+                                                style={{ objectFit: "cover" }}
+                                                onError={handleProductImageError}
+                                              />
+                                              <span>{item.productName}</span>
+                                            </div>
+                                          </td>
                                         <td className="text-center">{item.quantity}</td>
                                 
                                         <td className="text-end">{formatCurrency(Number(item.subTotal) || 0)}</td>

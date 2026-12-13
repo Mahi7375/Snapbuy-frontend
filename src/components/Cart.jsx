@@ -3,6 +3,7 @@ import AppContext from "../Context/Context";
 // import axios from "axios";
 import CheckoutPopup from "./CheckoutPopup";
 import { Button } from 'react-bootstrap';
+import { getProductImageSource, handleProductImageError } from "./productImages";
 
 const Cart = () => {
   const { cart, removeFromCart, clearCart } = useContext(AppContext);
@@ -77,23 +78,6 @@ const Cart = () => {
     const newCartItems = cartItems.filter((item) => item.id !== itemId);
     setCartItems(newCartItems);
   };
-  const convertBase64ToDataURL = (base64String, mimeType = 'image/jpeg') => {
-  // ✅ Fallback image if base64String is empty or undefined
-  const fallbackImage = "/fallback-image.jpg"; // make sure this image exists in your public folder
-
-  if (!base64String) return fallbackImage;
-
-  if (base64String.startsWith("data:")) {
-    return base64String;
-  }
-
-  if (base64String.startsWith("http")) {
-    return base64String;
-  }
-
-  return `data:${mimeType};base64,${base64String}`;
-};
-
   const handleCheckout = async () => {
     try {
       for (const item of cartItems) {
@@ -165,12 +149,14 @@ const Cart = () => {
                             <td>
                               <div className="d-flex align-items-center">
                                 <img
-                                  src={convertBase64ToDataURL(item.imageData)}
+                                  src={getProductImageSource(item)}
                                   alt={item.name}
                                   className="rounded me-3"
                                   width="80"
                                   height="80"
+                                  loading="lazy"
                                   style={{ objectFit: "cover" }}
+                                  onError={handleProductImageError}
                                 />
                                 <div>
                                   <h6 className="mb-0">{item.name}</h6>

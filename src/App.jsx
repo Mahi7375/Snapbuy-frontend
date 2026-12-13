@@ -11,9 +11,15 @@ import Order from "./components/Order";
 import SearchResults from "./components/SearchResults";
 import Footer from "./components/Footer";
 import Login from "./components/Login";
+import Register from "./components/Register";
 import AdminDashboard from "./components/AdminDashboard";
+import AdminProducts from "./components/AdminProducts";
 import MyOrders from "./components/MyOrders";
+import Profile from "./components/Profile";
 import ProtectedRoute from "./auth/ProtectedRoute";
+import AuthenticationRequiredModal from "./components/AuthenticationRequiredModal";
+import SessionExpiredNotice from "./components/SessionExpiredNotice";
+import AccessDenied from "./components/AccessDenied";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import { ToastContainer } from "react-toastify";
@@ -63,6 +69,8 @@ function App() {
     />
 
     <Navbar onSelectCategory={handleCategorySelect} />
+    <SessionExpiredNotice />
+    <AuthenticationRequiredModal />
 
     <div className="app-shell bg-light">
       <main className="app-main">
@@ -72,32 +80,44 @@ function App() {
             element={<Home selectedCategory={selectedCategory} />}
           />
           <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/access-denied" element={<AccessDenied />} />
+          <Route path="/products" element={<Home selectedCategory={selectedCategory} />} />
           <Route path="/admin" element={
-            <ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>
+            <ProtectedRoute role="ADMIN"><AdminDashboard /></ProtectedRoute>
+          } />
+          <Route path="/admin/products" element={
+            <ProtectedRoute role="ADMIN"><AdminProducts /></ProtectedRoute>
           } />
           <Route path="/admin/add-product" element={
-            <ProtectedRoute role="admin"><AddProduct /></ProtectedRoute>
+            <ProtectedRoute role="ADMIN"><AddProduct /></ProtectedRoute>
           } />
           <Route path="/admin/orders" element={
-            <ProtectedRoute role="admin"><Order /></ProtectedRoute>
+            <ProtectedRoute role="ADMIN"><Order /></ProtectedRoute>
           } />
           {/* Keep existing management URLs as admin-only aliases. */}
           <Route path="/add_product" element={
-            <ProtectedRoute role="admin"><AddProduct /></ProtectedRoute>
+            <ProtectedRoute role="ADMIN"><AddProduct /></ProtectedRoute>
           } />
           <Route path="/orders" element={
-            <ProtectedRoute role="admin"><Order /></ProtectedRoute>
+            <ProtectedRoute role="ADMIN"><Order /></ProtectedRoute>
           } />
           <Route path="/product" element={<Product />} />
           <Route path="/product/update/:id" element={
-            <ProtectedRoute role="admin"><UpdateProduct /></ProtectedRoute>
+            <ProtectedRoute role="ADMIN"><UpdateProduct /></ProtectedRoute>
           } />
           <Route path="/product/:id" element={<Product />} />
           <Route path="/cart" element={
-            <ProtectedRoute role="customer"><Cart /></ProtectedRoute>
+            <ProtectedRoute role="USER"><Cart /></ProtectedRoute>
           } />
           <Route path="/my-orders" element={
-            <ProtectedRoute role="customer"><MyOrders /></ProtectedRoute>
+            <ProtectedRoute role="USER"><MyOrders /></ProtectedRoute>
+          } />
+          <Route path="/my-orders/:orderId" element={
+            <ProtectedRoute role="USER"><MyOrders /></ProtectedRoute>
+          } />
+          <Route path="/profile" element={
+            <ProtectedRoute role={["USER", "ADMIN"]}><Profile /></ProtectedRoute>
           } />
           <Route path="/search-results" element={<SearchResults />} />
         </Routes>

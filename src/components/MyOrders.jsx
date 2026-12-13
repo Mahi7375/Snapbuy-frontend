@@ -1,9 +1,11 @@
 import { useAuth } from "../auth/AuthContext";
+import { useParams } from "react-router-dom";
 import Order from "./Order";
 
 const MyOrders = () => {
   const { user } = useAuth();
-  return <Order customerEmail={user.email} title="My Orders" />;
+  const { orderId } = useParams();
+  return <Order customerEmail={user.email} orderId={orderId} title={orderId ? "Order Details" : "My Orders"} />;
 };
 
 export default MyOrders;

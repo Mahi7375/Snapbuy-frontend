@@ -1,19 +1,32 @@
-import axios from 'axios';
-import React, { useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Modal, Button, Form, Alert, Toast, ToastContainer } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
+import { getProductImageSource, handleProductImageError } from "./productImages";
+import API from "../axios";
+import AppContext from "../Context/Context";
+import { useAuth } from "../auth/AuthContext";
 
 const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice }) => {
-  const baseUrl = import.meta.env.VITE_BASE_URL;
   const navigate = useNavigate();
+  const { clearCart } = useContext(AppContext);
+  const { user } = useAuth();
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(user ? user.name : '');
+  const [email, setEmail] = useState(user ? user.email : '');
   const [validated, setValidated] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastVariant, setToastVariant] = useState('success');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionLock = useRef(false);
+  const orderPlaced = useRef(false);
+
+  useEffect(() => {
+    if (cartItems.length > 0 && orderPlaced.current) {
+      orderPlaced.current = false;
+      submissionLock.current = false;
+    }
+  }, [cartItems]);
 
   const handleConfirm = async (event) => {
     event.preventDefault();
@@ -25,7 +38,9 @@ const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice }) => {
       return;
     }
 
+    if (submissionLock.current) return;
     setValidated(true);
+    submissionLock.current = true;
     setIsSubmitting(true);
 
     const orderItems = cartItems.map(item => ({
@@ -40,16 +55,16 @@ const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice }) => {
     };
 
     try {
-      const response = await axios.post(`${baseUrl}/api/orders/place`, data);
-      console.log(response, 'order placed');
+      await API.post("/api/orders/place", data);
 
       // Show success notification
       setToastVariant('success');
       setToastMessage('Order placed successfully!');
       setShowToast(true);
+      orderPlaced.current = true;
 
       // Clear cart and redirect after a short delay
-      localStorage.removeItem('cart');
+      clearCart();
       setTimeout(() => {
         navigate('/');
       }, 2000);
@@ -58,25 +73,10 @@ const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice }) => {
       setToastVariant('danger');
       setToastMessage('Failed to place order. Please try again.');
       setShowToast(true);
+      submissionLock.current = false;
     } finally {
       setIsSubmitting(false);
     }
-  };
-  const convertBase64ToDataURL = (base64String, mimeType = 'image/jpeg') => {
-    if (!base64String) return unplugged; // Return fallback image if no data
-
-    // If it's already a data URL, return as is
-    if (base64String.startsWith('data:')) {
-      return base64String;
-    }
-
-    // If it's already a URL, return as is
-    if (base64String.startsWith('http')) {
-      return base64String;
-    }
-
-    // Convert base64 string to data URL
-    return `data:${mimeType};base64,${base64String}`;
   };
   return (
     <>
@@ -90,10 +90,14 @@ const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice }) => {
               {cartItems.map((item) => (
                 <div key={item.id} className="d-flex mb-3 border-bottom pb-3">
                   <img
-                    src={convertBase64ToDataURL(item.imageData)}
+                    src={getProductImageSource(item)}
                     alt={item.name}
                     className="me-3 rounded"
                     style={{ width: '80px', height: '80px', objectFit: 'cover' }}
+                    width="80"
+                    height="80"
+                    loading="lazy"
+                    onError={handleProductImageError}
                   />
                   <div className="flex-grow-1">
                     <h6 className="mb-1">{item.name}</h6>
@@ -140,7 +144,7 @@ const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice }) => {
             <Button variant="secondary" onClick={handleClose} disabled={isSubmitting}>
               Close
             </Button>
-            <Button variant="primary" type="submit" disabled={isSubmitting}>
+            <Button variant="primary" type="submit" disabled={isSubmitting || orderPlaced.current || cartItems.length === 0}>
               {isSubmitting ? (
                 <>
                   <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>

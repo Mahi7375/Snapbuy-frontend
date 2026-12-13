@@ -2,11 +2,14 @@ import React, { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import AppContext from "../Context/Context";
 import unplugged from "../assets/unplugged.png";
+import { getProductImageSource, handleProductImageError } from "./productImages";
+import { useAuth } from "../auth/AuthContext";
 
 const PRODUCTS_PER_PAGE = 8;
 
 const Home = ({ selectedCategory }) => {
   const { data, isError, isProductsLoading, addToCart, refreshData } = useContext(AppContext);
+  const { user, requireAuth } = useAuth();
   // const [isDataFetched, setIsDataFetched] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastProduct, setToastProduct] = useState(null);
@@ -40,45 +43,15 @@ const Home = ({ selectedCategory }) => {
     return () => clearTimeout(toastTimer);
   }, [showToast]);
 
-  // Function to convert base64 string to data URL
-  const convertBase64ToDataURL = (base64String, imageType = null) => {
-    if (!base64String) return unplugged; // Return fallback image if no data
-    
-    // If it's already a data URL, return as is
-    if (base64String.startsWith('data:')) {
-      return base64String;
-    }
-    
-    // If it's already a URL, return as is
-    if (base64String.startsWith('http')) {
-      return base64String;
-    }
-    
-    // Determine the correct MIME type
-    let mimeType = 'image/jpeg'; // Default fallback
-    
-    // If imageType is provided, use it (but validate it's a valid image type)
-    if (imageType) {
-      const validImageTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
-      if (validImageTypes.includes(imageType)) {
-        mimeType = imageType;
-      } else if (imageType.startsWith('image/')) {
-        // Accept any image/ type even if not in our list
-        mimeType = imageType;
-      } else {
-        // If imageType is not an image type, try to detect from base64 data
-        if (base64String.startsWith('UklGR')) {
-          mimeType = 'image/webp'; // WebP files start with "RIFF" in base64
-        }
-      }
-    }
-    
-    // Convert base64 string to data URL
-    return `data:${mimeType};base64,${base64String}`;
-  };
-
   const handleAddToCart = (e, product) => {
     e.preventDefault();
+    if (!user) {
+      requireAuth({
+        destination: `/product/${product.id}`,
+        intent: { type: "add-to-cart", productId: product.id },
+      });
+      return;
+    }
     addToCart(product);
     setToastProduct(product);
     setShowToast(true);
@@ -131,14 +104,12 @@ const Home = ({ selectedCategory }) => {
             {toastProduct && (
               <div className="d-flex align-items-center">
                 <img 
-                  src={convertBase64ToDataURL(toastProduct.imageData, toastProduct.imageType)} 
+                  src={getProductImageSource(toastProduct)}
                   alt={toastProduct.name} 
                   className="me-2 rounded" 
                   width="40" 
                   height="40"
-                  onError={(e) => {
-                    e.target.src = unplugged; // Fallback image
-                  }}
+                  onError={handleProductImageError}
                 />
                 <div>
                   <div className="fw-bold">{toastProduct.name}</div>
@@ -152,6 +123,7 @@ const Home = ({ selectedCategory }) => {
 
       <div className="container mt-5 pt-5">
         <div
+          id="products"
           className="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4"
           aria-busy={isProductsLoading && data.length === 0}
         >
@@ -181,22 +153,22 @@ const Home = ({ selectedCategory }) => {
             </div>
           ) : (
             displayedProducts.map((product) => {
-              const { id, brand, name, price, productAvailable, imageData, imageType, stockQuantity } = product;
+              const { id, brand, name, price, productAvailable, stockQuantity } = product;
               
               return (
                 <div className="col" key={id}>
                   <div className={`card h-100 shadow-sm ${!productAvailable ? 'bg-light' : ''}`}>
                     <Link to={`/product/${id}`} className="text-decoration-none text-dark">
                       <img
-                        src={convertBase64ToDataURL(imageData, imageType)} 
+                        src={getProductImageSource(product)}
                         alt={name}
                         className="card-img-top p-2"
                         style={{ height: "150px", objectFit: "cover" }}
+                        width="400"
+                        height="400"
                         loading="lazy"
                         decoding="async"
-                        onError={(e) => {
-                          e.target.src = unplugged; // Fallback image if conversion fails
-                        }}
+                        onError={handleProductImageError}
                       />
                       <div className="card-body d-flex flex-column">
                         <h5 className="card-title">{name.toUpperCase()}</h5>

@@ -1,93 +1,48 @@
-import { useNavigate, useParams } from "react-router-dom";
-import { useContext, useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useContext, useEffect, useRef, useState } from "react";
 import AppContext from "../Context/Context";
-import axios from "../axios";
+import API from "../axios";
 import { toast } from "react-toastify";
-import unplugged from "../assets/unplugged.png";
 import { useAuth } from "../auth/AuthContext";
+import { getProductImageSource, handleProductImageError } from "./productImages";
 
 const Product = () => {
   const { id } = useParams();
   const { data, addToCart, removeFromCart, refreshData } = useContext(AppContext);
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const [product, setProduct] = useState(null);
-  const [imageUrl, setImageUrl] = useState("");
   const [isProductLoading, setIsProductLoading] = useState(true);
   const [isImageLoading, setIsImageLoading] = useState(true);
   const navigate = useNavigate();
-  const baseUrl = import.meta.env.VITE_BASE_URL;
+  const location = useLocation();
+  const handledIntent = useRef("");
+
+  useEffect(() => {
+    setIsImageLoading(true);
+  }, [id]);
 
   useEffect(() => {
     let isActive = true;
-    let objectUrl;
     const cachedProduct = data.find((item) => String(item.id) === id);
 
     setProduct(cachedProduct || null);
-    setImageUrl("");
     setIsProductLoading(!cachedProduct);
-    setIsImageLoading(true);
-
-    const loadImage = async (productData) => {
-      if (productData.imageData) {
-        const imageType = productData.imageType || "image/jpeg";
-        const image = productData.imageData.startsWith("data:") || productData.imageData.startsWith("http")
-          ? productData.imageData
-          : `data:${imageType};base64,${productData.imageData}`;
-        if (isActive) {
-          setImageUrl(image);
-        }
-        return;
-      }
-
-      if (!productData.imageName) {
-        if (isActive) {
-          setImageUrl(unplugged);
-          setIsImageLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const response = await axios.get(
-          `${baseUrl}/api/product/${id}/imageFile`,
-          { responseType: "blob" }
-        );
-        const nextObjectUrl = URL.createObjectURL(response.data);
-        if (isActive) {
-          objectUrl = nextObjectUrl;
-          setImageUrl(nextObjectUrl);
-        } else {
-          URL.revokeObjectURL(nextObjectUrl);
-        }
-      } catch (error) {
-        console.error("Error fetching product image:", error);
-        if (isActive) {
-          setImageUrl(unplugged);
-          setIsImageLoading(false);
-        }
-      }
-    };
 
     const loadProduct = async () => {
       try {
-        // The catalog already has the product details, so use them immediately
-        // when the user navigates from Home instead of waiting for another API call.
         if (cachedProduct) {
-          await loadImage(cachedProduct);
           return;
         }
 
-        const response = await axios.get(`${baseUrl}/api/product/${id}`);
+        const response = await API.get(`/api/product/${id}`);
         if (!isActive) return;
         setProduct(response.data);
         setIsProductLoading(false);
-        await loadImage(response.data);
       } catch (error) {
         console.error("Error fetching product:", error);
         if (isActive) {
           setProduct(null);
           setIsProductLoading(false);
-          setImageUrl(unplugged);
           setIsImageLoading(false);
         }
       }
@@ -97,13 +52,32 @@ const Product = () => {
 
     return () => {
       isActive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id, data, baseUrl]);
+  }, [id, data]);
+
+  useEffect(() => {
+    const intent = location.state && location.state.resumeIntent;
+    if (!intent) {
+      handledIntent.current = "";
+      return;
+    }
+    if (!user || !product || String(intent.productId) !== String(product.id)) return;
+
+    const intentKey = `${intent.type}:${intent.productId}`;
+    if (handledIntent.current === intentKey) return;
+    handledIntent.current = intentKey;
+    addToCart(product);
+    toast.success("Product added to cart");
+    if (intent.type === "buy-now") {
+      navigate("/cart", { replace: true, state: null });
+    } else {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [user, product, location, addToCart, navigate]);
 
   const deleteProduct = async () => {
     try {
-      await axios.delete(`${baseUrl}/api/product/${id}`);
+      await API.delete(`/api/product/${id}`);
       removeFromCart(id);
       console.log("Product deleted successfully");
       toast.success("Product deleted successfully");
@@ -119,8 +93,27 @@ const Product = () => {
   };
 
   const handlAddToCart = () => {
+    if (!user) {
+      requireAuth({
+        destination: `/product/${id}`,
+        intent: { type: "add-to-cart", productId: product.id },
+      });
+      return;
+    }
     addToCart(product);
     toast.success("Product added to cart");
+  };
+
+  const handleBuyNow = () => {
+    if (!user) {
+      requireAuth({
+        destination: `/product/${id}`,
+        intent: { type: "buy-now", productId: product.id },
+      });
+      return;
+    }
+    addToCart(product);
+    navigate("/cart");
   };
 
   if (isProductLoading) {
@@ -163,13 +156,15 @@ const Product = () => {
           <div className="card border-0 product-detail-image-card">
             {isImageLoading && <div className="product-detail-image-skeleton loading-skeleton" aria-hidden="true" />}
             <img
-              src={imageUrl || unplugged}
+              src={getProductImageSource(product, true)}
               alt={product.name}
               className="card-img-top img-fluid"
               style={{ maxHeight: "500px", objectFit: "contain", display: isImageLoading ? "none" : "block" }}
+              width="500"
+              height="500"
               onLoad={() => setIsImageLoading(false)}
               onError={(event) => {
-                event.currentTarget.src = unplugged;
+                handleProductImageError(event);
                 setIsImageLoading(false);
               }}
             />
@@ -203,6 +198,13 @@ const Product = () => {
             >
               {product.stockQuantity !== 0 ? "Add to Cart" : "Out of Stock"}
             </button>
+            <button
+              className="btn btn-outline-primary"
+              onClick={handleBuyNow}
+              disabled={!product.productAvailable || product.stockQuantity == 0}
+            >
+              Buy Now
+            </button>
           </div>
 
           <p className="mb-4">
@@ -210,7 +212,7 @@ const Product = () => {
             <span className="fw-bold text-success">{product.stockQuantity}</span>
           </p>
 
-          {user?.role === "admin" && (
+          {user && user.role === "ADMIN" && (
             <div className="d-flex gap-2">
               <button
                 className="btn btn-outline-primary"

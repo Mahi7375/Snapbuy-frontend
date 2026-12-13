@@ -23,7 +23,6 @@ export const AppProvider = ({ children }) => {
   const [isError, setIsError] = useState("");
   const [isProductsLoading, setIsProductsLoading] = useState(false);
   const [cart, setCart] = useState(JSON.parse(localStorage.getItem('cart')) || []);
-  const baseUrl = import.meta.env.VITE_BASE_URL;
 
   const addToCart = (product) => {
     const existingProductIndex = cart.findIndex((item) => item.id === product.id);
@@ -76,7 +75,7 @@ export const AppProvider = ({ children }) => {
   try {
     if (!productsRequest) {
       productsRequest = axios
-        .get(`${baseUrl}/api/products`)
+        .get("/api/products")
         .then((response) => {
           productsCache = response.data;
           productsCacheTime = Date.now();
@@ -95,7 +94,7 @@ export const AppProvider = ({ children }) => {
   } finally {
     setIsProductsLoading(false);
   }
-}, [baseUrl]);
+}, []);
 
   const clearCart =() =>{
     setCart([]);

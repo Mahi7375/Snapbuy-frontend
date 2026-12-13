@@ -1,58 +1,83 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { ADMIN_EMAIL, ADMIN_PASSWORD } from "./adminCredentials";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import API from "../axios";
+import {
+  clearStoredSession,
+  clearExpiredSessionFlag,
+  consumeExpiredSessionFlag,
+  getStoredSession,
+  saveSessionFromResponse,
+} from "./session";
 
 const AuthContext = createContext(null);
-const SESSION_KEY = "snapbuy-auth-session";
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const readSession = () => {
-  try {
-    const session = JSON.parse(sessionStorage.getItem(SESSION_KEY));
-    if (
-      session &&
-      ["admin", "customer"].includes(session.role) &&
-      typeof session.email === "string"
-    ) {
-      return { role: session.role, email: session.email };
-    }
-  } catch {
-    // Ignore malformed temporary session data.
-  }
-  return null;
-};
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(readSession);
+  const [session, setSession] = useState(getStoredSession);
+  const [sessionExpired, setSessionExpired] = useState(consumeExpiredSessionFlag);
+  const [authPrompt, setAuthPrompt] = useState(null);
+  const user = session ? session.user : null;
 
-  const login = useCallback((emailInput, password) => {
-    const email = emailInput.trim();
-    const normalizedEmail = email.toLowerCase();
-    const adminEmail = ADMIN_EMAIL.trim().toLowerCase();
-    let role;
+  useEffect(() => {
+    const handleExpired = () => {
+      setSession(null);
+      setSessionExpired(true);
+    };
+    window.addEventListener("snapbuy:session-expired", handleExpired);
+    return () => window.removeEventListener("snapbuy:session-expired", handleExpired);
+  }, []);
 
-    if (normalizedEmail === adminEmail) {
-      if (password !== ADMIN_PASSWORD) {
-        return { success: false, error: "Invalid email or password." };
-      }
-      role = "admin";
-    } else if (EMAIL_PATTERN.test(email) && password.trim()) {
-      role = "customer";
-    } else {
-      return { success: false, error: "Enter a valid email and password." };
+  const login = useCallback(async (email, password) => {
+    const response = await API.post(
+      "/api/auth/login",
+      { email: email.trim(), password },
+      { skipAuthHandling: true }
+    );
+    const nextSession = saveSessionFromResponse(response.data, email.trim());
+    setSession(nextSession);
+    setSessionExpired(false);
+    return nextSession.user;
+  }, []);
+
+  const register = useCallback(async ({ fullName, email, password }) => {
+    const response = await API.post(
+      "/api/auth/register",
+      { fullName: fullName.trim(), email: email.trim(), password },
+      { skipAuthHandling: true }
+    );
+    if (response.data.role !== "USER") {
+      throw new Error("The registration response did not confirm the USER role.");
     }
-
-    const nextUser = { role, email };
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
-    setUser(nextUser);
-    return { success: true, role };
+    return { authenticated: false, fullName: response.data.fullName, email: response.data.email };
   }, []);
 
   const logout = useCallback(() => {
-    sessionStorage.removeItem(SESSION_KEY);
-    setUser(null);
+    clearStoredSession();
+    clearExpiredSessionFlag();
+    setSession(null);
+    setSessionExpired(false);
+    setAuthPrompt(null);
   }, []);
 
-  const value = useMemo(() => ({ user, login, logout }), [user, login, logout]);
+  const requireAuth = useCallback(({ destination = "/cart", intent = null } = {}) => {
+    setAuthPrompt({ destination, intent });
+  }, []);
+
+  const dismissAuthPrompt = useCallback(() => setAuthPrompt(null), []);
+  const clearSessionExpired = useCallback(() => {
+    clearExpiredSessionFlag();
+    setSessionExpired(false);
+  }, []);
+
+  const value = useMemo(() => ({
+    user,
+    login,
+    register,
+    logout,
+    requireAuth,
+    authPrompt,
+    dismissAuthPrompt,
+    sessionExpired,
+    clearSessionExpired,
+  }), [user, login, register, logout, requireAuth, authPrompt, dismissAuthPrompt, sessionExpired, clearSessionExpired]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

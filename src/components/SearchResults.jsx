@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { getProductImageSource, handleProductImageError } from "./productImages";
+import AppContext from "../Context/Context";
+import { useAuth } from "../auth/AuthContext";
 
 const SearchResults = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { addToCart } = useContext(AppContext);
+  const { user, requireAuth } = useAuth();
   const [searchData, setSearchData] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -21,36 +26,20 @@ const SearchResults = () => {
 
  
 
-  // Function to convert base64 string to data URL
-  const convertBase64ToDataURL = (base64String, mimeType = 'image/jpeg') => {
-    if (!base64String) return "/images/fallback.jpg"; // ✅ Replace with your actual fallback image path
-  
-    if (base64String.startsWith('data:')) {
-      return base64String;
-    }
-  
-    if (base64String.startsWith('http')) {
-      return base64String;
-    }
-  
-    return `data:${mimeType};base64,${base64String}`;
-  };
-  
-   // Function to convert byte array to base64 string
-   const byteArrayToBase64 = (byteArray) => {
-    const uint8Array = new Uint8Array(byteArray);
-    const binaryString = uint8Array.reduce((data, byte) => data + String.fromCharCode(byte), '');
-    return btoa(binaryString);
-  };
-  
-
   const handleViewProduct = (productId) => {
     navigate(`/product/${productId}`);
   };
 
-  const handleAddToCart = (productId) => {
-    toast.success(`Product with ID ${productId} added to cart!`);
-    // Add your cart logic here
+  const handleAddToCart = (product) => {
+    if (!user) {
+      requireAuth({
+        destination: `/product/${product.id}`,
+        intent: { type: "add-to-cart", productId: product.id },
+      });
+      return;
+    }
+    addToCart(product);
+    toast.success("Product added to cart");
   };
 
   if (loading) {
@@ -81,12 +70,16 @@ const SearchResults = () => {
               <div key={product.id} className="col">
                 <div className="card h-100 shadow-sm">
                 <img
-  src={convertBase64ToDataURL(product.imageData)}
-  alt={product.name}
-  className="card-img-top p-3"
-  style={{ height: "200px", objectFit: "contain", cursor: "pointer" }}
-  onClick={() => handleViewProduct(product.id)}
-/>
+                  src={getProductImageSource(product)}
+                  alt={product.name}
+                  className="card-img-top p-3"
+                  style={{ height: "200px", objectFit: "contain", cursor: "pointer" }}
+                  width="400"
+                  height="400"
+                  loading="lazy"
+                  onError={handleProductImageError}
+                  onClick={() => handleViewProduct(product.id)}
+                />
 
 
                   <div className="card-body d-flex flex-column">
@@ -110,7 +103,7 @@ const SearchResults = () => {
                       </button>
                       <button 
                         className="btn btn-primary btn-sm"
-                        onClick={() => handleAddToCart(product.id)}
+                        onClick={() => handleAddToCart(product)}
                         disabled={!product.productAvailable || product.stockQuantity <= 0}
                       >
                         {product.productAvailable && product.stockQuantity > 0

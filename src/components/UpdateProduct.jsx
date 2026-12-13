@@ -1,7 +1,8 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useRef } from "react";
 import { useParams } from "react-router-dom";
-import axios from "axios";
+import API from "../axios";
 import AppContext from "../Context/Context";
+import { getProductImageSource, handleProductImageError } from "./productImages";
 
 const CATEGORIES = ["Laptop", "Headphone", "Mobile", "Electronics", "Toys", "Fashion"];
 
@@ -31,6 +32,7 @@ const UpdateProduct = () => {
   const [image, setImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [loading, setLoading] = useState(true);
+  const previewObjectUrl = useRef(null);
   const [updateProduct, setUpdateProduct] = useState({
     id: null,
     name: "",
@@ -43,16 +45,13 @@ const UpdateProduct = () => {
     stockQuantity: "",
   });
   const { refreshData } = useContext(AppContext);
-  const baseUrl = import.meta.env.VITE_BASE_URL;
 
   useEffect(() => {
     let isActive = true;
-    let imageObjectUrl;
-
     const fetchProduct = async () => {
       try {
         setLoading(true);
-        const response = await axios.get(`${baseUrl}/api/product/${id}`);
+        const response = await API.get(`/api/product/${id}`);
         const productData = response.data;
         if (!isActive) return;
         setProduct(productData);
@@ -72,28 +71,10 @@ const UpdateProduct = () => {
           productAvailable: Boolean(productData.productAvailable),
           stockQuantity: productData.stockQuantity ?? "",
         });
+        setImage(null);
+        setImagePreview(getProductImageSource(productData, true));
         // Show editable product fields immediately; image loading is independent.
         setLoading(false);
-
-        if (productData.imageName) {
-          try {
-            const responseImage = await axios.get(
-              `${baseUrl}/api/product/${id}/imageFile`,
-              { responseType: "blob" }
-            );
-            if (!isActive) return;
-            const imageFile = new File(
-              [responseImage.data],
-              productData.imageName,
-              { type: responseImage.data.type }
-            );
-            setImage(imageFile);
-            imageObjectUrl = URL.createObjectURL(imageFile);
-            setImagePreview(imageObjectUrl);
-          } catch (imgError) {
-            console.error("Error fetching image:", imgError);
-          }
-        }
       } catch (error) {
         console.error("Error fetching product:", error);
         if (isActive) alert("Failed to fetch product details. Please check the console.");
@@ -109,9 +90,12 @@ const UpdateProduct = () => {
     // Cleanup function
     return () => {
       isActive = false;
-      if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
     };
-  }, [id, baseUrl]);
+  }, [id]);
+
+  useEffect(() => () => {
+    if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -136,31 +120,21 @@ const UpdateProduct = () => {
       console.log("Submitting product:", productToSubmit);
 
       const formData = new FormData();
-      
-      // Append image if present
       if (image) {
         formData.append("imageFile", image);
       }
-      
-      // Append product data as JSON blob
-      const productBlob = new Blob([JSON.stringify(productToSubmit)], { type: "application/json" });
-      formData.append("product", productBlob);
-      
-      // Debug: Log what's being sent
-      console.log("Product JSON being sent:", JSON.stringify(productToSubmit, null, 2));
+      formData.append("product", JSON.stringify(productToSubmit));
 
-      const response = await axios.put(
-        `${baseUrl}/api/product/${id}`,
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
-    );
+      await API.put(`/api/product/${id}`, formData);
       await refreshData(true);
-
-      console.log("Product updated successfully:", response.data);
+      const refreshedProduct = await API.get(`/api/product/${id}`);
+      setProduct(refreshedProduct.data);
+      setImagePreview(getProductImageSource(refreshedProduct.data, true));
+      setImage(null);
+      if (previewObjectUrl.current) {
+        URL.revokeObjectURL(previewObjectUrl.current);
+        previewObjectUrl.current = null;
+      }
       alert("Product updated successfully!");
     } catch (error) {
       console.error("Error during product update:", error);
@@ -186,13 +160,13 @@ const UpdateProduct = () => {
         return;
       }
       
-      // Revoke old preview URL
-      if (imagePreview) {
-        URL.revokeObjectURL(imagePreview);
+      if (previewObjectUrl.current) {
+        URL.revokeObjectURL(previewObjectUrl.current);
       }
       
       setImage(file);
-      setImagePreview(URL.createObjectURL(file));
+      previewObjectUrl.current = URL.createObjectURL(file);
+      setImagePreview(previewObjectUrl.current);
     }
   };
 
@@ -326,6 +300,9 @@ const UpdateProduct = () => {
               <img
                 src={imagePreview}
                 alt={product.imageName || "Product"}
+                width="400"
+                height="180"
+                onError={handleProductImageError}
                 style={{
                   width: "100%",
                   height: "180px",

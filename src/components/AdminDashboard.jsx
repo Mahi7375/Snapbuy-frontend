@@ -13,6 +13,15 @@ const AdminDashboard = () => {
       </div>
       <div className="row g-4">
         <div className="col-md-6">
+          <Link className="admin-action-card card h-100 border-0 shadow-sm text-decoration-none" to="/admin/products">
+            <div className="card-body p-4">
+              <i className="bi bi-box-seam fs-2 text-primary" aria-hidden="true" />
+              <h2 className="h5 mt-3">Manage products</h2>
+              <p className="text-secondary mb-0">Review, edit, and remove catalog items.</p>
+            </div>
+          </Link>
+        </div>
+        <div className="col-md-6">
           <Link className="admin-action-card card h-100 border-0 shadow-sm text-decoration-none" to="/admin/add-product">
             <div className="card-body p-4">
               <i className="bi bi-plus-square fs-2 text-primary" aria-hidden="true" />
